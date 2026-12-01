@@ -8,15 +8,20 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+const MAX_CORRECTION_RATE: f32 = 1.0001; // 100 microseconds / second
+
 pub struct Statistics {
     diffs: VecDeque<(i64, u32)>,
     median: Option<i64>,
     sample_count: u32,
-    samples: u32,
-    frames_delta: i32,
+    frames: u32, // frames per callback-second (>= samplerate, based on sum of frames requested in the audio callback)
+    frames_delta: i32, // current delta in frames
     sampleformat: SampleFormat,
     frames_to_add: i32,
     frames_added: i32,
+    frames_per_sec_correction: i32,
+    callback_count_correction: i32,
+    current_callback_count: i32,
 }
 
 impl Statistics {
@@ -25,11 +30,14 @@ impl Statistics {
             diffs: VecDeque::new(),
             median: None,
             sample_count: 0,
-            samples: 0,
+            frames: 0,
             frames_delta: 0,
             sampleformat,
             frames_to_add: 0,
             frames_added: 0,
+            frames_per_sec_correction: 0,
+            callback_count_correction: 0,
+            current_callback_count: 0,
         }
     }
 
@@ -39,29 +47,40 @@ impl Statistics {
     }
 
     pub fn add(&mut self, diff: (TimeDiff, u32)) {
+        self.current_callback_count += 1;
         self.sample_count += diff.1;
         self.diffs.push_back((diff.0.as_micros(), diff.1));
-        self.samples = self.diffs.iter().map(|n| n.1).sum::<u32>();
-        while !self.diffs.is_empty() && self.samples > self.sampleformat.rate + diff.1 {
-            self.samples -= self.diffs.pop_front().unwrap_or((0, 0)).1;
+        self.frames = self.diffs.iter().map(|n| n.1).sum::<u32>();
+        while !self.diffs.is_empty() && self.frames > self.sampleformat.rate + diff.1 {
+            self.frames -= self.diffs.pop_front().unwrap_or((0, 0)).1;
         }
         self.update();
     }
 
     pub fn frames_added(&mut self, frames: i32) {
         self.frames_added += frames;
-        // let duration = TimeDiff::new(
-        //     0,
-        //     frames as i32 * 1_000_000_i32 / self.sampleformat.rate as i32,
-        // );
+
+        let duration = TimeDiff::new(frames as i64 * 1_000_000_i64 / self.sampleformat.rate as i64);
+        debug!("Frames added: {}, duration: {}", frames, duration);
+        for v in &mut self.diffs {
+            v.0 += duration.as_micros();
+        }
+        if self.median.is_some() {
+            self.median = Some(self.median.unwrap() + duration.as_micros());
+        }
     }
 
     fn update(&mut self) {
         if self.sample_count > self.sampleformat.rate {
             self.calc_median();
             self.sample_count = 0;
-            info!(target: "stats", "Position [1/10ms]: {} \tframes delta: {} \tcallbacks: {} ({} frames) \tadded: {}", self.median.unwrap() / 100, self.frames_delta, self.diffs.len(), self.samples, self.frames_added);
+            self.frames_per_sec_correction =
+                (self.frames as f32 * (MAX_CORRECTION_RATE - 1_f32)).ceil() as i32;
+            info!(target: "stats", "Position [1/10ms]: {} \tframes delta: {} \tcallbacks: {} ({} frames) \tadded: {} (max {})", self.median.unwrap() / 100, self.frames_delta, self.diffs.len(), self.frames, self.frames_added, self.frames_per_sec_correction);
             self.frames_added = 0;
+            self.callback_count_correction =
+                self.diffs.len() as i32 / self.frames_per_sec_correction;
+            debug!(target: "stats", "callback_count_correction: {}", self.callback_count_correction);
         }
     }
 
@@ -75,7 +94,7 @@ impl Statistics {
         self.median = Some(v[v.len() / 2].0);
         self.frames_delta =
             (self.median.unwrap() as i32 * self.sampleformat.rate as i32) / 1_000_000;
-        self.samples = self.diffs.iter().map(|n| n.1).sum::<u32>();
+        self.frames = self.diffs.iter().map(|n| n.1).sum::<u32>();
         if self.median.unwrap().unsigned_abs() / 100 > 1 {
             self.frames_to_add = self.frames_delta;
         } else {
@@ -85,7 +104,7 @@ impl Statistics {
 
     pub fn get_diff(&mut self) -> Option<i64> {
         self.calc_median();
-        if self.samples >= self.sampleformat.rate && self.median.is_some() {
+        if self.frames >= self.sampleformat.rate && self.median.is_some() {
             self.median
         } else {
             None
@@ -93,8 +112,19 @@ impl Statistics {
     }
 
     pub fn frames_to_add(&mut self) -> i32 {
-        let result = self.frames_to_add;
-        self.frames_to_add = 0;
+        let mut result = 0;
+        if self.frames_to_add != 0
+            && self.current_callback_count >= self.callback_count_correction
+            && self.callback_count_correction > 0
+        {
+            debug!(
+                "frames_to_add: {}, current_callback_count: {}, callback_count_correction: {}",
+                self.frames_to_add, self.current_callback_count, self.callback_count_correction
+            );
+            result = self.frames_to_add.signum();
+            self.frames_to_add -= result;
+            self.current_callback_count = 0;
+        }
         result
     }
 }
@@ -113,7 +143,7 @@ impl AudioStream {
             sampleformat,
             chunks: VecDeque::new(),
             timesync,
-            diff2server: TimeDiff::new(0, 0),
+            diff2server: TimeDiff::new(0),
             stats: Statistics::new(sampleformat),
         }
     }
@@ -153,7 +183,7 @@ impl AudioStream {
                 self.diff2server,
                 delta.as_millis()
             );
-            let threshold_ms = 5;
+            let threshold_ms = 2;
 
             // Check if we are elary and need to play some silence while wating for "old enough" chunks
             if delta.as_millis() < -threshold_ms

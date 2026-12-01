@@ -16,7 +16,7 @@ impl TimeSync {
     pub fn new() -> Self {
         TimeSync {
             diffs: VecDeque::new(),
-            diff: TimeDiff::new(0, 0),
+            diff: TimeDiff::new(0),
         }
     }
 

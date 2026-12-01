@@ -37,10 +37,8 @@ pub struct TimeDiff {
 }
 
 impl TimeDiff {
-    pub fn new(sec: i64, usec: i32) -> Self {
-        TimeDiff {
-            usec: 1_000_000_i64 * sec + usec as i64,
-        }
+    pub fn new(usec: i64) -> Self {
+        TimeDiff { usec }
     }
 
     pub fn now() -> Self {
@@ -268,7 +266,7 @@ mod tests {
     #[test]
     fn test_timestamp_addition() {
         let t1 = TimeStamp::new(5, 500_000);
-        let t2 = TimeDiff::new(3, 800_000);
+        let t2 = TimeDiff::new(3_800_000);
         let result = t1 + t2;
         assert_eq!(result.sec, 9);
         assert_eq!(result.usec, 300_000);
@@ -296,7 +294,7 @@ mod tests {
 
     #[test]
     fn test_timediff_plus_duration() {
-        let t = TimeDiff::new(5, 500_000);
+        let t = TimeDiff::new(5_500_000);
         let d = Duration::from_millis(3800);
         let result = t + d;
         assert_eq!(result.as_micros(), 9_300_000);
@@ -304,7 +302,7 @@ mod tests {
 
     #[test]
     fn test_timediff_minus_duration() {
-        let t = TimeDiff::new(5, 500_000);
+        let t = TimeDiff::new(5_500_000);
         let d = Duration::from_millis(3800);
         let result = t - d;
         assert_eq!(result.as_micros(), 1_700_000);
