@@ -32,6 +32,126 @@ impl fmt::Display for SampleFormat {
 }
 
 #[derive(Debug, Copy, Clone, PartialEq)]
+pub struct TimeDiff {
+    pub usec: i64,
+}
+
+impl TimeDiff {
+    pub fn new(sec: i64, usec: i32) -> Self {
+        TimeDiff {
+            usec: 1_000_000_i64 * sec + usec as i64,
+        }
+    }
+
+    pub fn now() -> Self {
+        let now = START.elapsed();
+        TimeDiff {
+            usec: now.as_micros() as i64,
+        }
+    }
+
+    pub fn from_duration(duration: Duration) -> Self {
+        TimeDiff {
+            usec: duration.as_micros() as i64,
+        }
+    }
+
+    pub fn from_timestamp(timestamp: TimeStamp) -> Self {
+        TimeDiff {
+            usec: timestamp.as_micros(),
+        }
+    }
+
+    pub fn to_duration(&self) -> Option<Duration> {
+        if self.usec < 0 {
+            None
+        } else {
+            Some(Duration::from_micros(self.usec as u64))
+        }
+    }
+
+    pub fn as_micros(&self) -> i64 {
+        self.usec
+    }
+
+    pub fn as_millis(&self) -> i64 {
+        self.usec / 1_000_i64
+    }
+}
+
+impl PartialOrd for TimeDiff {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.usec.cmp(&other.usec))
+    }
+}
+
+impl ops::Sub<TimeDiff> for TimeDiff {
+    type Output = TimeDiff;
+
+    fn sub(self, other: TimeDiff) -> TimeDiff {
+        TimeDiff {
+            usec: self.usec - other.usec,
+        }
+    }
+}
+
+impl ops::Add<TimeDiff> for TimeDiff {
+    type Output = TimeDiff;
+
+    fn add(self, other: TimeDiff) -> TimeDiff {
+        TimeDiff {
+            usec: self.usec + other.usec,
+        }
+    }
+}
+
+impl ops::Add<Duration> for TimeDiff {
+    type Output = TimeDiff;
+
+    fn add(self, other: Duration) -> TimeDiff {
+        TimeDiff {
+            usec: self.usec + other.as_micros() as i64,
+        }
+    }
+}
+
+impl ops::Sub<Duration> for TimeDiff {
+    type Output = TimeDiff;
+
+    fn sub(self, other: Duration) -> TimeDiff {
+        TimeDiff {
+            usec: self.usec - other.as_micros() as i64,
+        }
+    }
+}
+
+impl ops::Add<TimeStamp> for TimeDiff {
+    type Output = TimeDiff;
+
+    fn add(self, other: TimeStamp) -> TimeDiff {
+        TimeDiff {
+            usec: self.usec + other.as_micros(),
+        }
+    }
+}
+
+impl ops::Sub<TimeStamp> for TimeDiff {
+    type Output = TimeDiff;
+
+    fn sub(self, other: TimeStamp) -> TimeDiff {
+        TimeDiff {
+            usec: self.usec - other.as_micros(),
+        }
+    }
+}
+
+impl fmt::Display for TimeDiff {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}.{:06}s", self.usec / 1_000_000, self.usec % 1_000_000)
+    }
+}
+
+#[derive(Debug, Copy, Clone, PartialEq)]
 pub struct TimeStamp {
     pub sec: i64,
     pub usec: i32,
@@ -74,9 +194,7 @@ impl TimeStamp {
         if self.sec < 0 {
             None
         } else {
-            Some(Duration::from_micros(
-                self.sec as u64 * 1_000_000_u64 + self.usec as u64,
-            ))
+            Some(Duration::from_micros(self.as_micros() as u64))
         }
     }
 
@@ -100,48 +218,32 @@ impl PartialOrd for TimeStamp {
 }
 
 impl ops::Sub<TimeStamp> for TimeStamp {
-    type Output = TimeStamp;
+    type Output = TimeDiff;
 
-    fn sub(self, other: TimeStamp) -> TimeStamp {
+    fn sub(self, other: TimeStamp) -> TimeDiff {
         let mut sec = self.sec - other.sec;
         let mut usec = self.usec - other.usec;
         if usec < 0 {
             sec -= 1;
             usec += 1_000_000;
         }
-        TimeStamp { sec, usec }
+        TimeDiff {
+            usec: sec * 1_000_000_i64 + usec as i64,
+        }
     }
 }
 
-impl ops::Add<TimeStamp> for TimeStamp {
+impl ops::Add<TimeDiff> for TimeStamp {
     type Output = TimeStamp;
 
-    fn add(self, other: TimeStamp) -> TimeStamp {
-        let mut sec = self.sec + other.sec;
-        let mut usec = self.usec + other.usec;
+    fn add(self, other: TimeDiff) -> TimeStamp {
+        let mut sec = self.sec + other.usec / 1_000_000;
+        let mut usec = (self.usec as i64 + other.usec % 1_000_000_i64) as i32;
         if usec >= 1_000_000 {
             sec += 1;
             usec -= 1_000_000;
         }
         TimeStamp { sec, usec }
-    }
-}
-
-impl ops::Add<Duration> for TimeStamp {
-    type Output = TimeStamp;
-
-    fn add(self, other: Duration) -> TimeStamp {
-        let ts = TimeStamp::from_duration(other);
-        self + ts
-    }
-}
-
-impl ops::Sub<Duration> for TimeStamp {
-    type Output = TimeStamp;
-
-    fn sub(self, other: Duration) -> TimeStamp {
-        let ts = TimeStamp::from_duration(other);
-        self - ts
     }
 }
 
@@ -160,14 +262,13 @@ mod tests {
         let t1 = TimeStamp::new(5, 500_000);
         let t2 = TimeStamp::new(3, 800_000);
         let result = t1 - t2;
-        assert_eq!(result.sec, 1);
-        assert_eq!(result.usec, 700_000);
+        assert_eq!(result.as_micros(), 1_700_000);
     }
 
     #[test]
     fn test_timestamp_addition() {
         let t1 = TimeStamp::new(5, 500_000);
-        let t2 = TimeStamp::new(3, 800_000);
+        let t2 = TimeDiff::new(3, 800_000);
         let result = t1 + t2;
         assert_eq!(result.sec, 9);
         assert_eq!(result.usec, 300_000);
@@ -194,20 +295,18 @@ mod tests {
     }
 
     #[test]
-    fn test_timestamp_plus_duration() {
-        let t = TimeStamp::new(5, 500_000);
+    fn test_timediff_plus_duration() {
+        let t = TimeDiff::new(5, 500_000);
         let d = Duration::from_millis(3800);
         let result = t + d;
-        assert_eq!(result.sec, 9);
-        assert_eq!(result.usec, 300_000);
+        assert_eq!(result.as_micros(), 9_300_000);
     }
 
     #[test]
-    fn test_timestamp_minus_duration() {
-        let t = TimeStamp::new(5, 500_000);
+    fn test_timediff_minus_duration() {
+        let t = TimeDiff::new(5, 500_000);
         let d = Duration::from_millis(3800);
         let result = t - d;
-        assert_eq!(result.sec, 1);
-        assert_eq!(result.usec, 700_000);
+        assert_eq!(result.as_micros(), 1_700_000);
     }
 }

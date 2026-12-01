@@ -16,7 +16,7 @@ use snapcast::codec::{Codec, Flac, Null, Wav};
 use snapcast::messages::{self, Message};
 use snapcast::player;
 use snapcast::stream::AudioStream;
-use snapcast::types::{self, TimeStamp};
+use snapcast::types::{self, TimeDiff, TimeStamp};
 use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 
 #[derive(Parser, Debug)]
@@ -149,11 +149,11 @@ async fn reader(mut read_stream: OwnedReadHalf) -> Result<()> {
             }
             messages::MessageType::Time => {
                 let time_message = messages::Time::deserialize(base_message, &buffer);
-                let latency_c2s = time_message.latency;
+                let latency_c2s = TimeDiff::from_timestamp(time_message.latency);
                 let latency_s2c = time_message.base.received - time_message.base.sent;
                 debug!("Received Time message: {:?}", time_message);
                 debug!(
-                    "Latency c2s: {:?}, s2c: {:?}, diff: {:?}",
+                    "Latency c2s: {}, s2c: {}, diff: {}",
                     latency_c2s,
                     latency_s2c,
                     latency_c2s - latency_s2c

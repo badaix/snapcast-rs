@@ -1,33 +1,35 @@
 //! Time synchronized audio stream
 
 use crate::codec::PcmChunk;
-use crate::timesync::{TimeDiff, TimeSync};
-use crate::types::{SampleFormat, TimeStamp};
-use log::{info, trace};
+use crate::timesync::TimeSync;
+use crate::types::{SampleFormat, TimeDiff};
+use log::{debug, info, trace};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 pub struct Statistics {
     diffs: VecDeque<(i64, u32)>,
-    last_log: TimeStamp,
     median: Option<i64>,
+    sample_count: u32,
     samples: u32,
-    diff_frames: i32,
+    frames_delta: i32,
     sampleformat: SampleFormat,
     frames_to_add: i32,
+    frames_added: i32,
 }
 
 impl Statistics {
     pub fn new(sampleformat: SampleFormat) -> Self {
         Statistics {
             diffs: VecDeque::new(),
-            last_log: TimeStamp::now(),
             median: None,
+            sample_count: 0,
             samples: 0,
-            diff_frames: 0,
+            frames_delta: 0,
             sampleformat,
             frames_to_add: 0,
+            frames_added: 0,
         }
     }
 
@@ -37,30 +39,47 @@ impl Statistics {
     }
 
     pub fn add(&mut self, diff: (TimeDiff, u32)) {
+        self.sample_count += diff.1;
         self.diffs.push_back((diff.0.as_micros(), diff.1));
         self.samples = self.diffs.iter().map(|n| n.1).sum::<u32>();
         while !self.diffs.is_empty() && self.samples > self.sampleformat.rate + diff.1 {
             self.samples -= self.diffs.pop_front().unwrap_or((0, 0)).1;
         }
-        self.calc_median();
+        self.update();
+    }
+
+    pub fn frames_added(&mut self, frames: i32) {
+        self.frames_added += frames;
+        // let duration = TimeDiff::new(
+        //     0,
+        //     frames as i32 * 1_000_000_i32 / self.sampleformat.rate as i32,
+        // );
+    }
+
+    fn update(&mut self) {
+        if self.sample_count > self.sampleformat.rate {
+            self.calc_median();
+            self.sample_count = 0;
+            info!(target: "stats", "Position [1/10ms]: {} \tframes delta: {} \tcallbacks: {} ({} frames) \tadded: {}", self.median.unwrap() / 100, self.frames_delta, self.diffs.len(), self.samples, self.frames_added);
+            self.frames_added = 0;
+        }
     }
 
     fn calc_median(&mut self) {
-        let now = TimeStamp::now();
-        if now - self.last_log > TimeDiff::new(1, 0) && !self.diffs.is_empty() {
-            self.last_log = now;
-            let mut v = Vec::from(self.diffs.clone());
-            v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
-            self.median = Some(v[v.len() / 2].0);
-            self.diff_frames =
-                (self.median.unwrap() as i32 * self.sampleformat.rate as i32) / 1_000_000;
-            self.samples = self.diffs.iter().map(|n| n.1).sum::<u32>();
-            if self.median.unwrap().unsigned_abs() / 100 > 1 {
-                self.frames_to_add = self.diff_frames;
-            } else {
-                self.frames_to_add = 0
-            }
-            info!(target: "stats", "Chunk: {} \tdiff frames: {} \tsamples: {} \tx: {}", self.median.unwrap() / 100, self.diff_frames, v.len(), self.samples);
+        if self.diffs.is_empty() {
+            return;
+        }
+
+        let mut v = Vec::from(self.diffs.clone());
+        v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+        self.median = Some(v[v.len() / 2].0);
+        self.frames_delta =
+            (self.median.unwrap() as i32 * self.sampleformat.rate as i32) / 1_000_000;
+        self.samples = self.diffs.iter().map(|n| n.1).sum::<u32>();
+        if self.median.unwrap().unsigned_abs() / 100 > 1 {
+            self.frames_to_add = self.frames_delta;
+        } else {
+            self.frames_to_add = 0
         }
     }
 
@@ -142,7 +161,7 @@ impl AudioStream {
             {
                 // Fill up with zeros up to the requested size, should be a noop if we had enough chunks
                 info!(
-                    "Delta < {}ms: {:?} ({} frames), playing silence",
+                    "Delta < {}ms: {} ({} frames), playing silence",
                     -threshold_ms, delta, frames_delta
                 );
                 let frames_delta = frames_delta.unsigned_abs();
@@ -182,20 +201,23 @@ impl AudioStream {
             let server_now = TimeDiff::now() + self.diff2server;
             let age = server_now - chunk.timestamp + chunk.get_position();
             trace!(
-                "get_player_cbunk - chunk len: {}, left: {}, age: {:?}",
+                "get_player_cbunk - chunk len: {}, left: {}, age: {}",
                 chunk.frame_count(),
                 chunk.frames_left(),
                 age
             );
             let frames_to_add = self.stats.frames_to_add();
             if frames_to_add > 0 {
-                info!("frames_to_add > 0, skipping frame");
+                debug!("frames_to_add > 0, skipping frame");
                 chunk.skip_frames(1);
+                self.stats.frames_added(-1);
             } else if frames_to_add < 0 {
-                info!("frames_to_add < 0, duplicating frame");
+                debug!("frames_to_add < 0, duplicating frame");
                 frames_read += chunk.read_frames(1, &mut result);
-                result.push(*result.last().unwrap());
+                result.push(result[result.len() - 2]);
+                result.push(result[result.len() - 1]);
                 frames_read += 1;
+                self.stats.frames_added(1);
             }
             frames_read += chunk.read_frames(to_read - frames_read, &mut result);
             trace!("get_player_cbunk - frames read: {}", frames_read);

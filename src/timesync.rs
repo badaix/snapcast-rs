@@ -2,11 +2,10 @@
 
 use log::debug;
 
+use crate::types::TimeDiff;
 use crate::types::TimeStamp;
 // use log::debug;
 use std::collections::VecDeque;
-
-pub type TimeDiff = TimeStamp;
 
 pub struct TimeSync {
     diffs: VecDeque<TimeDiff>,
@@ -23,16 +22,8 @@ impl TimeSync {
 
     pub fn add(&mut self, c2s: &TimeDiff, s2c: &TimeDiff) {
         let mut diff = *c2s - *s2c;
-        debug!("c2s: {:?}, s2c: {:?}, diff: {:?}", c2s, s2c, diff);
-        let odd: bool = diff.sec % 2 == 1;
-        diff.sec /= 2;
         diff.usec /= 2;
-        if odd {
-            diff.usec += 500000;
-        }
-
-        // let diff = (c2s.sec as f64 / 2. - s2c.sec as f64 / 2.) * 1000.
-        //     + (c2s.usec as f64 / 2. - s2c.usec as f64 / 2.) / 1000.;
+        debug!("c2s: {}, s2c: {}, diff: {}", c2s, s2c, diff);
 
         self.diffs.push_back(diff);
         while self.diffs.len() > 100 {
@@ -42,7 +33,7 @@ impl TimeSync {
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());
         self.diff = v[v.len() / 2];
         debug!(
-            "c2s: {:?}, s2c: {:?}, diff: {:?}, median: {:?}",
+            "c2s: {}, s2c: {}, diff: {}, median: {}",
             c2s, s2c, diff, self.diff
         );
     }
@@ -52,7 +43,7 @@ impl TimeSync {
     }
 
     pub fn server_now(&self) -> TimeStamp {
-        TimeDiff::now() + self.diff
+        TimeStamp::now() + self.diff
     }
 }
 
