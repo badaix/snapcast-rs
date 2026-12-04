@@ -81,7 +81,7 @@ impl Statistics {
             self.sample_count = 0;
             self.frames_per_sec_correction =
                 (self.frames as f32 * (MAX_CORRECTION_RATE - 1_f32)).ceil() as i32;
-            info!(target: "stats", "Position [1/10ms]: {} \tframes delta: {} \tcallbacks: {} ({} frames) \tadded: {} (max {})", self.median.unwrap() / 100, self.frames_delta, self.diffs.len(), self.frames, self.frames_added, self.frames_per_sec_correction);
+            info!(target: "stats", "Position [100µs]: {}  \tframes delta: {} \tcallbacks: {} ({} frames) \tadded: {} (max {})", self.median.unwrap() / 100, self.frames_delta, self.diffs.len(), self.frames, self.frames_added, self.frames_per_sec_correction);
             self.frames_added = 0;
             self.callback_count_correction =
                 self.diffs.len() as i32 / self.frames_per_sec_correction;

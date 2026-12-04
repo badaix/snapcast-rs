@@ -1,6 +1,7 @@
 //! Snapcast client implementation
 
 use std::error::Error;
+use std::net::SocketAddr;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -22,10 +23,10 @@ use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 struct Args {
-    /// Snapserver host
-    #[arg(long)]
+    /// Snapserver host (<host|ip>[:<port=1704>])
     host: String,
 
+    /// log level: [trace|debug|info|warn|error]
     #[arg(long, default_value = "info")]
     loglevel: String,
 }
@@ -141,7 +142,7 @@ async fn reader(mut read_stream: OwnedReadHalf) -> Result<()> {
             }
             messages::MessageType::ServerSettings => {
                 let server_settings = messages::ServerSettings::deserialize(base_message, &buffer);
-                debug!("Received ServerSettings message: {:?}", server_settings);
+                info!("ServerSettings - {}", server_settings);
                 let vol = server_settings.volume as i16;
                 player
                     .volume
@@ -182,7 +183,11 @@ async fn reader(mut read_stream: OwnedReadHalf) -> Result<()> {
 /// Connects to the Snapcast server at the given host and port, sends a Hello message, and listens for incoming messages.
 pub async fn connect(host: &str) -> Result<(), Box<dyn std::error::Error>> {
     let mac = mac_address::get_mac_address()?.unwrap().to_string();
-    let stream = TcpStream::connect(host).await?;
+    let addr = host
+        .parse::<SocketAddr>()
+        .or((host.to_owned() + ":1704").parse::<SocketAddr>())?;
+    info!("addr: {:?}", addr);
+    let stream = TcpStream::connect(addr).await?;
 
     let (read_stream, mut write_stream) = stream.into_split();
     let mut hello = messages::Hello::new(

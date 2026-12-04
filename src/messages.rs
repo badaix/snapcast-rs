@@ -3,6 +3,8 @@
 //! `snapcast protocol` implementation of the streaming protocol as defined here:
 //! https://github.com/snapcast/snapcast/blob/develop/doc/binary_protocol.md
 
+use std::fmt;
+
 use crate::types::TimeStamp;
 use serde_json;
 
@@ -236,6 +238,16 @@ impl Message for ServerSettings {
         buffer.extend_from_slice(&(json_str.len() as u32).to_le_bytes());
         buffer.extend_from_slice(json_str.as_bytes());
         buffer
+    }
+}
+
+impl fmt::Display for ServerSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "buffer: {}, latency: {}, volume: {}, muted: {}",
+            self.buffer_ms, self.latency, self.volume, self.muted
+        )
     }
 }
 
