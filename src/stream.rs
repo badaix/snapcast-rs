@@ -42,6 +42,7 @@ impl Statistics {
     }
 
     pub fn clear(&mut self) {
+        self.sample_count = 0;
         self.diffs.clear();
         self.median = None;
     }
@@ -72,6 +73,10 @@ impl Statistics {
 
     fn update(&mut self) {
         if self.sample_count > self.sampleformat.rate {
+            debug!(
+                "self.sample_count: {}, self.sampleformat.rate: {}",
+                self.sample_count, self.sampleformat.rate
+            );
             self.calc_median();
             self.sample_count = 0;
             self.frames_per_sec_correction =
@@ -95,7 +100,7 @@ impl Statistics {
         self.frames_delta =
             (self.median.unwrap() as i32 * self.sampleformat.rate as i32) / 1_000_000;
         self.frames = self.diffs.iter().map(|n| n.1).sum::<u32>();
-        if self.median.unwrap().unsigned_abs() / 100 > 1 {
+        if self.median.unwrap().unsigned_abs() / 100 > 0 {
             self.frames_to_add = self.frames_delta;
         } else {
             self.frames_to_add = 0
