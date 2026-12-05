@@ -24,6 +24,19 @@ impl Player {
         }
     }
 
+    pub fn print_devices() {
+        let host = cpal::default_host();
+        if let Ok(devices) = host.output_devices() {
+            for (id, dev) in devices.enumerate() {
+                println!("{}: {}", id, dev.id().unwrap());
+                for desc in dev.description().unwrap().extended() {
+                    println!("{}", desc);
+                }
+                println!();
+            }
+        }
+    }
+
     pub fn play(&mut self, audiostream: Arc<Mutex<AudioStream>>) {
         let host = cpal::default_host();
         let device = host

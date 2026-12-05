@@ -26,6 +26,10 @@ struct Args {
     /// Snapserver host (<host|ip>[:<port=1704>])
     host: String,
 
+    /// List PCM devices
+    #[arg(short, long)]
+    list_devices: bool,
+
     /// log level: [trace|debug|info|warn|error]
     #[arg(long, default_value = "info")]
     loglevel: String,
@@ -34,9 +38,14 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
-    info!("Connecting to {}!", args.host);
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(args.loglevel))
         .init();
+    info!("List: {}", args.list_devices);
+    if args.list_devices {
+        player::Player::print_devices();
+        return Ok(());
+    }
+    info!("Connecting to {}!", args.host);
     connect(&args.host).await?;
     Ok(())
 }
