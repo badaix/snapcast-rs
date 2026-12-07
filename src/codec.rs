@@ -198,13 +198,9 @@ impl Codec for Null {
         None
     }
 
-    // actually not really needed...
+    // actually not really needed, return default ...
     fn get_sampleformat(&self) -> SampleFormat {
-        SampleFormat {
-            rate: 48000,
-            bits: 16,
-            channels: 2,
-        }
+        SampleFormat::default()
     }
 
     fn get_codec_name(&self) -> &str {

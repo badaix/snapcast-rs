@@ -96,11 +96,7 @@ impl Snapclient {
     async fn reader(&self, mut read_stream: OwnedReadHalf) -> Result<()> {
         let timesync = Arc::new(Mutex::new(TimeSync::new()));
         let mut audiostream = Arc::new(Mutex::new(AudioStream::new(
-            types::SampleFormat {
-                rate: 4800,
-                bits: 16,
-                channels: 2,
-            },
+            types::SampleFormat::default(),
             Arc::clone(&timesync),
         )));
         let mut player = player::Player::new(&self.config.soundcard);

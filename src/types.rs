@@ -15,6 +15,14 @@ pub struct SampleFormat {
 }
 
 impl SampleFormat {
+    pub fn new(rate: u32, bits: u16, channels: u16) -> SampleFormat {
+        SampleFormat {
+            rate,
+            bits,
+            channels,
+        }
+    }
+
     pub fn get_framesize(&self) -> u16 {
         let mut bits = self.bits;
         if bits == 24 {
@@ -22,6 +30,12 @@ impl SampleFormat {
         }
 
         bits / 8 * self.channels
+    }
+}
+
+impl Default for SampleFormat {
+    fn default() -> Self {
+        Self::new(48000, 16, 2)
     }
 }
 
