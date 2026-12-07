@@ -62,7 +62,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Ok(());
     }
 
-    info!("Connecting to {}!", config.host);
+    let git_hash: &'static str = env!("GIT_HASH", "unknown");
+    info!(
+        "Version {}, revision {}",
+        env!("CARGO_PKG_VERSION"),
+        &git_hash[..8]
+    );
+
     let snapclient = Snapclient::new(config);
     snapclient.connect().await?;
     Ok(())
@@ -218,8 +224,14 @@ impl Snapclient {
             .host
             .parse::<SocketAddr>()
             .or((self.config.host.to_owned() + ":1704").parse::<SocketAddr>())?;
-        info!("addr: {:?}", addr);
+
+        info!(
+            "Connecting to host: {}, port: {}",
+            self.config.host,
+            addr.port()
+        );
         let stream = TcpStream::connect(addr).await?;
+        info!("Connected to {}", self.config.host);
 
         let (read_stream, mut write_stream) = stream.into_split();
         let mut hello = messages::Hello::new(
