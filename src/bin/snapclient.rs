@@ -26,6 +26,14 @@ struct Config {
     /// Snapserver host (<host|ip>[:<port=1704>])
     host: String,
 
+    /// Instance id when running multiple instances on the same host
+    #[arg(short, long, default_value = "1")]
+    instance: u8,
+
+    /// Unique host id, default is MAC address
+    #[arg(long)]
+    hostid: Option<String>,
+
     /// List PCM devices
     #[arg(short, long = "list")]
     list_devices: bool,
@@ -208,6 +216,7 @@ impl Snapclient {
     /// Connects to the Snapcast server at the given host and port, sends a Hello message, and listens for incoming messages.
     pub async fn connect(&self) -> Result<(), Box<dyn std::error::Error>> {
         let mac = mac_address::get_mac_address()?.unwrap().to_string();
+        let hostid = self.config.hostid.clone().unwrap_or(mac.clone());
         let addr = self
             .config
             .host
@@ -218,7 +227,7 @@ impl Snapclient {
 
         let (read_stream, mut write_stream) = stream.into_split();
         let mut hello = messages::Hello::new(
-        serde_json::json!({"Arch": "x86_64", "Auth": {"param": "YmFkYWl4OnBhc3N3ZA==", "scheme": "Basic"}, "ClientName": "Snapclient-rust", "HostName": hostname::get().unwrap().to_str(), "ID": mac, "Instance": 1, "MAC": mac, "OS": "Arch Linux", "SnapStreamProtocolVersion": 2, "Version": "0.32.0"}).to_string().as_str(),
+        serde_json::json!({"Arch": "x86_64", "Auth": {"param": "YmFkYWl4OnBhc3N3ZA==", "scheme": "Basic"}, "ClientName": "Snapclient-rust", "HostName": hostname::get().unwrap().to_str(), "ID": hostid, "Instance": self.config.instance , "MAC": mac, "OS": "Arch Linux", "SnapStreamProtocolVersion": 2, "Version": "0.32.0"}).to_string().as_str(),
     );
         debug!("Sending Hello message: {:?}", hello);
         Snapclient::send(&mut write_stream, &mut hello).await;
