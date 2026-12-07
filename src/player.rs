@@ -8,19 +8,43 @@ use cpal::{
     SupportedStreamConfig,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use log::trace;
+use log::{debug, info, trace};
 use std::sync::{Arc, Mutex};
 
 pub struct Player {
     stream: Option<cpal::Stream>,
     pub volume: Arc<AtomicI16>,
+    device: Device,
 }
 
 impl Player {
-    pub fn new() -> Self {
+    pub fn new(device: &Option<String>) -> Self {
+        let host = cpal::default_host();
+        let dev: Device;
+        if device.is_none() {
+            debug!("Soundcard: None");
+            dev = host.default_output_device().unwrap();
+        } else {
+            let idx = device.as_ref().unwrap().trim().parse::<usize>();
+            if let Ok(idx) = &idx {
+                debug!("Soundcard idx: {}", idx);
+                dev = host.output_devices().unwrap().nth(*idx).unwrap();
+            } else {
+                debug!("Soundcard card: {}", device.as_ref().unwrap());
+                dev = host
+                    .output_devices()
+                    .unwrap()
+                    .find(|d| d.id().unwrap().id().contains(device.as_ref().unwrap()))
+                    .unwrap();
+            }
+        }
+
+        info!("Player device: {}", dev.id().unwrap());
+
         Player {
             stream: None,
             volume: Arc::new(AtomicI16::new(100)),
+            device: dev,
         }
     }
 
@@ -38,10 +62,10 @@ impl Player {
     }
 
     pub fn play(&mut self, audiostream: Arc<Mutex<AudioStream>>) {
-        let host = cpal::default_host();
-        let device = host
-            .default_output_device()
-            .expect("no output device available");
+        // let host = cpal::default_host();
+        // let device = host
+        //     .default_output_device()
+        //     .expect("no output device available");
 
         let channels: u16;
         let rate: u32;
@@ -54,12 +78,12 @@ impl Player {
         let config = SupportedStreamConfig::new(
             channels,
             rate,
-            *device.default_output_config().unwrap().buffer_size(),
+            *self.device.default_output_config().unwrap().buffer_size(),
             cpal::SampleFormat::I16,
         );
 
         self.run::<i16>(
-            &device,
+            &self.device.clone(),
             config.into(),
             audiostream,
             Arc::clone(&self.volume),
@@ -120,12 +144,6 @@ impl Player {
         )?);
 
         Ok(self.stream.as_mut().unwrap().play()?)
-    }
-}
-
-impl Default for Player {
-    fn default() -> Self {
-        Self::new()
     }
 }
 
