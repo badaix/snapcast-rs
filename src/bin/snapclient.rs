@@ -227,7 +227,7 @@ impl Snapclient {
 
         let (read_stream, mut write_stream) = stream.into_split();
         let mut hello = messages::Hello::new(
-        serde_json::json!({"Arch": "x86_64", "Auth": {"param": "YmFkYWl4OnBhc3N3ZA==", "scheme": "Basic"}, "ClientName": "Snapclient-rust", "HostName": hostname::get().unwrap().to_str(), "ID": hostid, "Instance": self.config.instance , "MAC": mac, "OS": "Arch Linux", "SnapStreamProtocolVersion": 2, "Version": "0.32.0"}).to_string().as_str(),
+        serde_json::json!({"Arch": std::env::consts::ARCH, "Auth": {"param": "YmFkYWl4OnBhc3N3ZA==", "scheme": "Basic"}, "ClientName": "Snapclient-rust", "HostName": hostname::get().unwrap().to_str(), "ID": hostid, "Instance": self.config.instance , "MAC": mac, "OS": std::env::consts::OS, "SnapStreamProtocolVersion": 2, "Version": env!("CARGO_PKG_VERSION")}).to_string().as_str(),
     );
         debug!("Sending Hello message: {:?}", hello);
         Snapclient::send(&mut write_stream, &mut hello).await;
