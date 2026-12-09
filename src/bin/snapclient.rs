@@ -70,7 +70,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
     );
 
     let snapclient = Snapclient::new(config);
-    snapclient.connect().await?;
+    while let Err(e) = snapclient.connect().await {
+        error!("Error: {}", e);
+        // if let Some(io_error) = e.downcast_ref::<io::Error>() {
+        //     info!("io error: {}", io_error.kind());
+        //     match io_error.kind() {
+        //         ErrorKind::ConnectionRefused => {
+        //             info!("Connection refused");
+        //         }
+        //         _ => {
+        //             info!("Other error");
+        //         }
+        //     }
+        // }
+        tokio::time::sleep(Duration::from_millis(1000)).await;
+    }
     Ok(())
 }
 
@@ -161,15 +175,6 @@ impl Snapclient {
                 }
                 messages::MessageType::WireChunk => {
                     let wire_chunk = messages::WireChunk::deserialize(base_message, &buffer);
-                    // debug!("Received WireChunk message: {:?}", wire_chunk.base);
-                    // let diff = timesync.get_diff();
-                    // let now = TimeStamp::now();
-                    // let local = wire_chunk.timestamp - diff;
-                    // let play = local - now + TimeStamp::new(1, 0);
-                    // trace!(
-                    //     "wirechunk ts: {:?}, diff: {:?}, now: {:?}, play: {:?}",
-                    //     wire_chunk.timestamp, local, now, play
-                    // );
                     if let Some(pcm_chunk) = codec.decode(wire_chunk) {
                         let mut audiostream = audiostream.lock().unwrap();
                         audiostream.add(pcm_chunk);
@@ -217,7 +222,7 @@ impl Snapclient {
     }
 
     /// Connects to the Snapcast server at the given host and port, sends a Hello message, and listens for incoming messages.
-    pub async fn connect(&self) -> Result<(), Box<dyn std::error::Error>> {
+    pub async fn connect(&self) -> anyhow::Result<()> {
         let mac = mac_address::get_mac_address()?.unwrap().to_string();
         let hostid = self.config.hostid.clone().unwrap_or(mac.clone());
         let addr = self
