@@ -95,7 +95,8 @@ impl Snapclient {
             id += 1;
             debug!("Sending Time message: {:?}", time);
             Snapclient::send(&mut write_stream, &mut time).await;
-            tokio::time::sleep(Duration::from_millis(1000)).await;
+            let sleep_ms = if id < 20 { 50 } else { 1000 };
+            tokio::time::sleep(Duration::from_millis(sleep_ms)).await;
         }
     }
 

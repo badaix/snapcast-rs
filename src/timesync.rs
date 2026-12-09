@@ -1,10 +1,8 @@
 //! Diff time with the server
 
-use log::debug;
-
 use crate::types::TimeDiff;
 use crate::types::TimeStamp;
-// use log::debug;
+use log::debug;
 use std::collections::VecDeque;
 
 pub struct TimeSync {
