@@ -1,24 +1,23 @@
 //! Snapcast client implementation
 
 use std::error::Error;
-use std::net::SocketAddr;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use anyhow::{Result, bail};
 use clap::Parser;
 use log::{debug, error, info, warn};
 use snapcast::timesync::TimeSync;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::TcpStream;
+use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
+use tokio::net::{self, TcpStream};
 
-use anyhow::Result;
 use snapcast::codec::{Codec, Flac, Null, Wav};
 use snapcast::messages::{self, Message};
 use snapcast::player;
 use snapcast::stream::AudioStream;
 use snapcast::types::{self, TimeDiff, TimeStamp};
-use tokio::net::tcp::{OwnedReadHalf, OwnedWriteHalf};
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
@@ -42,9 +41,9 @@ struct Config {
     #[arg(short, long)]
     soundcard: Option<String>,
 
-    /// log level: [trace|debug|info|warn|error]
+    /// log filter for the env_logger
     #[arg(long, default_value = "info")]
-    loglevel: String,
+    logfilter: String,
 }
 
 struct Snapclient {
@@ -54,7 +53,7 @@ struct Snapclient {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let config = Config::parse();
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(&config.loglevel))
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(&config.logfilter))
         .init();
 
     if config.list_devices {
@@ -225,17 +224,18 @@ impl Snapclient {
     pub async fn connect(&self) -> anyhow::Result<()> {
         let mac = mac_address::get_mac_address()?.unwrap().to_string();
         let hostid = self.config.hostid.clone().unwrap_or(mac.clone());
-        let addr = self
-            .config
-            .host
-            .parse::<SocketAddr>()
-            .or((self.config.host.to_owned() + ":1704").parse::<SocketAddr>())?;
 
-        info!(
-            "Connecting to host: {}, port: {}",
-            self.config.host,
-            addr.port()
-        );
+        let mut host = self.config.host.clone();
+        if !host.contains(":") {
+            host += ":1704";
+        }
+
+        info!("Resolving host IP for: {}", self.config.host);
+        let Some(addr) = net::lookup_host(&host).await?.next() else {
+            bail!("Failed to resolve host '{}'", host);
+        };
+
+        info!("Connecting to host: {}, port: {}", addr.ip(), addr.port());
         let stream = TcpStream::connect(addr).await?;
         info!("Connected to {}", self.config.host);
 
