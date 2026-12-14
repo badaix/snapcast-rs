@@ -15,6 +15,7 @@ updates:
     target-branch: develop
   - package-ecosystem: cargo
     directory: "/"
+    versioning-strategy: "increase"
     schedule:
       interval: weekly
       day: saturday
