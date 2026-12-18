@@ -321,4 +321,12 @@ mod tests {
         let result = t - d;
         assert_eq!(result.as_micros(), 1_700_000);
     }
+
+    #[test]
+    fn test_timediff_plus_timestamp() {
+        let t1 = TimeDiff::new(5_500_000);
+        let t2 = TimeStamp::new(3, 800_000);
+        let result = t1 + t2;
+        assert_eq!(result.as_micros(), 9_300_000);
+    }
 }
