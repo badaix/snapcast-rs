@@ -17,11 +17,11 @@ pub struct Statistics {
     frames: u32, // frames per callback-second (>= samplerate, based on sum of frames requested in the audio callback)
     frames_delta: i32, // current delta in frames
     sampleformat: SampleFormat,
-    frames_to_add: i32,
-    frames_added: i32,
-    frames_per_sec_correction: i32,
-    callback_count_correction: i32,
-    current_callback_count: i32,
+    frames_to_add: i32, // Number of frames need to be added/removed to get in sync
+    frames_added: i32,  // Frames added during the last second
+    frames_per_sec_correction: i32, // Max frames per second to add or remove, based on MAX_CORRECTION_RATE
+    callback_count_correction: i32, // Allow a correction by one frame every x callbacks
+    current_callback_count: i32, // Track if callback_count_correction is reached and if we are allowed to apply a correction
 }
 
 impl Statistics {
